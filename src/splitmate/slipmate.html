@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SplitMate</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1c2330;--muted:#6b7587;--line:#e3e6ec;--accent:#4f46e5;--pos:#15803d;--neg:#b91c1c;--r:12px}
+@media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--text:#e8ebf2;--muted:#98a2b5;--line:#2c3340;--accent:#818cf8;--pos:#4ade80;--neg:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 24px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:20px;margin:0}h1 span{color:var(--accent)}
+h2{font-size:15px;margin:0 0 12px}
+main{max-width:1100px;margin:0 auto;padding:20px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.wide{grid-column:1/-1}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.muted{color:var(--muted)}
+.scroll{overflow-x:auto}
+.tall{max-height:340px;overflow-y:auto}
+.cell{max-width:180px;overflow-x:auto;white-space:nowrap;scrollbar-width:thin;padding-bottom:2px}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 3px}
+input,select,button{font:inherit;color:inherit}
+input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;margin-top:14px}
+button.x{padding:0 7px;color:var(--neg)}
+button:hover{filter:brightness(.96)}
+.plan li{margin:4px 0}
+.shares{display:grid;gap:6px;margin-top:8px}
+.shares div{display:flex;align-items:center;gap:8px}
+.shares span{flex:1}.shares input[type=number]{width:120px}.shares input[type=checkbox]{width:auto}
+.stats{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:10px}
+.stats b{display:block;font-size:20px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:8px;color:#fff;display:none;max-width:90vw;z-index:9}
+.ok{background:#15803d}.err{background:#b91c1c}
+</style>
+</head>
+<body>
+<header><h1>Split<span>Mate</span></h1>
+  <div class="bar"><span class="muted">Currency</span><input id="cur" style="width:64px" maxlength="3" value="₹">
+    <span class="muted" title="Saved in this browser only">Data is saved in this browser</span></div></header>
+<main>
+  <section class="card"><h2>Balances</h2><div class="scroll"><table id="balances"></table></div>
+    <h2 style="margin-top:16px">Suggested payments</h2><ul class="plan" id="plan"></ul></section>
+
+  <section class="card"><h2>Add expense</h2>
+    <form id="expenseForm">
+      <div class="row"><div><label>Paid by</label><select id="ePayer"></select></div>
+        <div><label>Amount</label><input id="eAmount" inputmode="decimal" placeholder="1842.50" required></div></div>
+      <label>Description <span class="muted">(pick or type)</span></label><input id="eDesc" list="descList" placeholder="Groceries" autocomplete="off" required>
+      <div class="row"><div><label>Category</label><input id="eCat" list="catList" placeholder="general" autocomplete="off"></div>
+        <div><label>Date</label><input id="eDate" type="date"></div></div>
+      <label>Split</label>
+      <select id="eSplit"><option value="equal">Equal</option><option value="unequal">Unequal (amounts)</option><option value="percent">Percentage</option></select>
+      <div class="shares" id="eShares"></div>
+      <button class="primary">Add expense</button>
+    </form></section>
+
+  <section class="card"><h2>Record repayment</h2>
+    <form id="payForm">
+      <div class="row"><div><label>From</label><select id="pFrom"></select></div><div><label>To</label><select id="pTo"></select></div></div>
+      <div class="row"><div><label>Amount</label><input id="pAmount" inputmode="decimal" required></div>
+        <div><label>Method</label><select id="pMethod"><option>upi</option><option>cash</option><option>bank</option><option>other</option></select></div></div>
+      <div class="row"><div><label>Note</label><input id="pNote"></div><div><label>Date</label><input id="pDate" type="date"></div></div>
+      <button class="primary">Record payment</button>
+    </form>
+    <h2 style="margin-top:22px">Add member</h2>
+    <form id="memberForm"><div class="row"><div><label>Name</label><input id="mName" required></div>
+      <div><label>Contact (UPI / phone)</label><input id="mContact"></div></div>
+      <button class="primary">Add member</button></form></section>
+
+  <section class="card wide"><div style="display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:10px">
+    <h2 style="margin:0">Monthly summary</h2><div><label style="margin:0">Month</label><input id="month" type="month" style="width:auto"></div></div>
+    <div class="stats" id="stats" style="margin-top:12px"></div>
+    <div class="row" style="gap:16px"><div class="scroll"><table id="byPayer"></table></div><div class="scroll"><table id="byCat"></table></div></div>
+    <div class="scroll" style="margin-top:12px"><table id="pvs"></table></div></section>
+
+  <section class="card wide"><h2>History</h2>
+    <div class="row" style="gap:16px"><div class="scroll tall"><table id="expenses"></table></div><div class="scroll tall"><table id="payments"></table></div></div></section>
+
+  <section class="card wide"><h2>Export &amp; backup</h2>
+    <div class="bar">
+      <button data-exp="expenses">Expenses CSV</button><button data-exp="splits">Splits CSV</button>
+      <button data-exp="settlements">Settlements CSV</button><button data-exp="balances">Balances CSV</button>
+      <span class="muted">|</span><button id="backup">Download backup</button>
+      <button id="restoreBtn">Restore backup</button><input type="file" id="restore" accept=".json" hidden></div>
+    <p class="muted" style="margin:8px 0 0">CSV exports follow the month selected above. Clearing browser data erases your records, so keep a backup.</p></section>
+</main>
+<datalist id="descList"></datalist><datalist id="catList"></datalist>
+<div id="toast"></div>
+<script>
+/* ===== logic (integer paise only, no floating point money) ===== */
+const MAX_INT_DIGITS = 12;
+function parseDigits(str, what, maxFrac) {
+  const s = String(str ?? "").trim();
+  if (!/^\d+(\.\d+)?$/.test(s)) throw new Error(`${what} is not a valid positive number`);
+  const [i, f = ""] = s.split(".");
+  if (i.replace(/^0+(?=\d)/, "").length > MAX_INT_DIGITS) throw new Error(`${what} is too large`);
+  if (/[^0]/.test(f.slice(maxFrac))) throw new Error(`${what} must have at most ${maxFrac} decimal places`);
+  return {i: Number(i), f: (f + "0".repeat(maxFrac)).slice(0, maxFrac)};
+}
+function parseAmount(str, what = "Amount", allowZero = false) {
+  const {i, f} = parseDigits(str, what, 2);
+  const paise = i * 100 + Number(f);
+  if (paise === 0 && !allowZero) throw new Error(`${what} must be positive`);
+  return paise;
+}
+function parsePercent(str, what = "Percentage") {
+  const {i, f} = parseDigits(str, what, 4);
+  const p4 = i * 10000 + Number(f);
+  if (p4 > 1000000) throw new Error(`${what} must be between 0 and 100`);
+  return p4; // percent in 1/10000 units
+}
+function splitEqual(total, ids) {            // ids: member indexes
+  if (!ids.length) throw new Error("Pick at least one participant");
+  const sorted = [...ids].sort((a, b) => a - b), q = Math.floor(total / sorted.length), r = total % sorted.length;
+  return new Map(sorted.map((m, k) => [m, q + (k < r ? 1 : 0)]));
+}
+function splitUnequal(total, pairs) {        // pairs: [[idx, paise]]
+  if (!pairs.length) throw new Error("Enter at least one share");
+  if (pairs.reduce((s, [, v]) => s + v, 0) !== total) throw new Error("Shares must add up to the expense total");
+  return new Map([...pairs].sort((a, b) => a[0] - b[0]));
+}
+function splitPercent(total, pairs) {        // Hamilton / largest remainder; ties -> lowest index
+  if (!pairs.length) throw new Error("Enter at least one percentage");
+  if (pairs.reduce((s, [, p]) => s + p, 0) !== 1000000) throw new Error("Percentages must add up to exactly 100");
+  const q = pairs.map(([m, p]) => { const n = BigInt(total) * BigInt(p); return {m, fl: Number(n / 1000000n), rem: n % 1000000n}; });
+  let left = total - q.reduce((s, x) => s + x.fl, 0);
+  [...q].sort((a, b) => (a.rem === b.rem ? a.m - b.m : a.rem > b.rem ? -1 : 1)).slice(0, left).forEach(x => x.fl++);
+  return new Map(q.sort((a, b) => a.m - b.m).map(x => [x.m, x.fl]));
+}
+function computeBalances(S) {                // >0 creditor, <0 debtor; sums to 0
+  const b = Object.fromEntries(S.members.map(m => [m.name, 0]));
+  for (const e of S.expenses) { b[e.payer] += e.total; for (const [n, v] of Object.entries(e.shares)) b[n] -= v; }
+  for (const p of S.payments) { b[p.from] += p.amount; b[p.to] -= p.amount; }
+  if (Object.values(b).reduce((s, v) => s + v, 0) !== 0) throw new Error("Internal error: balances do not sum to zero");
+  return b;
+}
+function computeSettlements(bal) {           // greedy largest debtor <-> largest creditor, <= n-1 transfers
+  const byAmt = (a, b) => b.amt - a.amt || (a.name < b.name ? -1 : 1);
+  const d = [], c = [], out = [];
+  for (const [name, v] of Object.entries(bal)) { if (v < 0) d.push({name, amt: -v}); else if (v > 0) c.push({name, amt: v}); }
+  while (d.length && c.length) {
+    d.sort(byAmt); c.sort(byAmt);
+    const x = d[0], y = c[0], amt = Math.min(x.amt, y.amt);
+    out.push({from: x.name, to: y.name, amount: amt});
+    x.amt -= amt; y.amt -= amt;
+    if (!x.amt) d.shift(); if (!y.amt) c.shift();
+  }
+  return out;
+}
+function monthOf(d) { return d.slice(0, 7); }
+function summarize(S, month) {
+  const ex = S.expenses.filter(e => monthOf(e.date) === month), pay = S.payments.filter(p => monthOf(p.date) === month);
+  const group = key => { const m = {}; ex.forEach(e => m[e[key]] = (m[e[key]] || 0) + e.total);
+    return Object.entries(m).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)); };
+  const paid = {}, share = {};
+  ex.forEach(e => { paid[e.payer] = (paid[e.payer] || 0) + e.total; for (const [n, v] of Object.entries(e.shares)) share[n] = (share[n] || 0) + v; });
+  return {total: ex.reduce((s, e) => s + e.total, 0), count: ex.length, repayments: pay.reduce((s, p) => s + p.amount, 0),
+    byPayer: group("payer"), byCat: group("category"),
+    pvs: [...S.members].sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1)
+      .map(m => [m.name, paid[m.name] || 0, share[m.name] || 0])};
+}
+const plain = p => `${p < 0 ? "-" : ""}${Math.floor(Math.abs(p) / 100)}.${String(Math.abs(p) % 100).padStart(2, "0")}`;
+const csvCell = v => /[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+function buildCsv(S, kind, month) {
+  const inM = d => !month || monthOf(d) === month;
+  const sel = {
+    expenses: [["id","date","description","payer","category","split_type","total"],
+      S.expenses.filter(e => inM(e.date)).map(e => [e.id, e.date, e.description, e.payer, e.category, e.split, plain(e.total)])],
+    splits: [["expense_id","date","description","member","share"],
+      S.expenses.filter(e => inM(e.date)).flatMap(e => S.members.filter(m => m.name in e.shares)
+        .map(m => [e.id, e.date, e.description, m.name, plain(e.shares[m.name])]))],
+    settlements: [["id","date","from","to","amount","method","note"],
+      S.payments.filter(p => inM(p.date)).map(p => [p.id, p.date, p.from, p.to, plain(p.amount), p.method, p.note])],
+    balances: [["member","balance"], Object.entries(computeBalances(S)).map(([n, v]) => [n, plain(v)])],
+  }[kind];
+  return [sel[0], ...sel[1]].map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+/* ===== end logic ===== */
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today = new Date().toLocaleDateString("en-CA");
+const KEY = "splitmate.v1";
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)) || null; } catch { S = null; }
+S = S || {members: [], expenses: [], payments: [], nextId: 1};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast("Could not save to browser storage", false); } };
+
+const money = p => { const n = Math.abs(p);
+  return (p < 0 ? "-" : "") + $("#cur").value + Math.floor(n / 100).toLocaleString("en-IN") + "." + String(n % 100).padStart(2, "0"); };
+const PRESETS = {"Groceries":"groceries","Vegetables & fruits":"groceries","Milk & eggs":"groceries","Snacks":"food",
+  "Takeaway / food order":"food","Cooking gas":"utilities","Electricity bill":"utilities","Water bill":"utilities",
+  "Wi-Fi / internet":"internet","Rent":"rent","Maid / cook salary":"household","Cleaning supplies":"household",
+  "Toiletries":"household","Netflix / subscriptions":"entertainment","Movie night":"entertainment","Outing / trip":"entertainment",
+  "Cab / auto":"transport","Medicines":"medical","Other":"general"};
+function fillOptions() {
+  const uniq = a => [...new Set(a)];
+  const descs = uniq([...Object.keys(PRESETS), ...S.expenses.map(e => e.description)]);
+  const cats = uniq(["general", "household", "personal", "other", ...Object.values(PRESETS), ...S.expenses.map(e => e.category)]);
+  $("#descList").innerHTML = descs.map(d => `<option value="${esc(d)}">`).join("");
+  $("#catList").innerHTML = cats.map(c => `<option value="${esc(c)}">`).join("");
+}
+const cell = s => `<div class="cell" title="${esc(s)}">${esc(s)}</div>`;
+const cls = p => p > 0 ? "pos" : p < 0 ? "neg" : "muted";
+function toast(msg, ok) {
+  const t = $("#toast"); t.textContent = msg; t.className = ok ? "ok" : "err"; t.style.display = "block";
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 3500);
+}
+function act(fn, okMsg) { try { fn(); save(); render(); toast(okMsg, true); } catch (e) { toast(e.message, false); } }
+const table = (el, head, rows, right = []) => {
+  $(el).innerHTML = "<tr>" + head.map((h, i) => `<th class="${right.includes(i) ? "num" : ""}">${esc(h)}</th>`).join("") + "</tr>" +
+    (rows.length ? rows.map(r => "<tr>" + r.map((c, i) => `<td class="${right.includes(i) ? "num" : ""}">${c}</td>`).join("") + "</tr>").join("")
+      : `<tr><td colspan="${head.length}" class="muted">None yet</td></tr>`);
+};
+const idx = name => {
+  const i = S.members.findIndex(m => m.name.toLowerCase() === String(name).trim().toLowerCase());
+  if (i < 0) throw new Error(`Unknown member: ${name}`);
+  return i;
+};
+
+function renderShares() {
+  const type = $("#eSplit").value, box = $("#eShares"), prev = {};
+  box.querySelectorAll("[data-name]").forEach(el => prev[el.dataset.name] = el.type === "checkbox" ? el.checked : el.value);
+  box.innerHTML = S.members.map(m => type === "equal"
+    ? `<div><input type="checkbox" data-name="${esc(m.name)}" ${prev[m.name] ?? true ? "checked" : ""}><span>${esc(m.name)}</span></div>`
+    : `<div><span>${esc(m.name)}</span><input type="number" step="0.01" min="0" data-name="${esc(m.name)}" placeholder="${type === "percent" ? "%" : $("#cur").value}" value="${esc(prev[m.name] ?? "")}"></div>`).join("");
+}
+function fillSelects() {
+  const opts = S.members.map(m => `<option>${esc(m.name)}</option>`).join("");
+  for (const id of ["#ePayer", "#pFrom", "#pTo"]) { const v = $(id).value; $(id).innerHTML = opts; if (v) $(id).value = v; }
+}
+function render() {
+  const bal = computeBalances(S), plan = computeSettlements(bal), sm = summarize(S, $("#month").value);
+  table("#balances", ["Member", "Balance", "Status", ""], S.members.map(m =>
+    [esc(m.name), `<span class="${cls(bal[m.name])}">${money(bal[m.name])}</span>`,
+     bal[m.name] > 0 ? "gets back" : bal[m.name] < 0 ? "owes" : "settled",
+     `<button class="x" data-del-m="${esc(m.name)}" title="Remove member">×</button>`]), [1]);
+  $("#plan").innerHTML = plan.length
+    ? plan.map(t => `<li><b>${esc(t.from)}</b> pays <b>${esc(t.to)}</b> ${money(t.amount)}</li>`).join("")
+    : `<li class="muted">${S.members.length ? "All settled up! No payments needed." : "Add members to get started."}</li>`;
+  $("#stats").innerHTML = [["Total spend", money(sm.total)], ["Expenses", sm.count], ["Repayments", money(sm.repayments)]]
+    .map(([k, v]) => `<div><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("");
+  table("#byPayer", ["Payer", "Total"], sm.byPayer.map(([n, t]) => [esc(n), money(t)]), [1]);
+  table("#byCat", ["Category", "Total"], sm.byCat.map(([n, t]) => [cell(n), money(t)]), [1]);
+  table("#pvs", ["Member", "Paid", "Share", "Net"], sm.pvs.map(([n, p, s]) =>
+    [esc(n), money(p), money(s), `<span class="${cls(p - s)}">${money(p - s)}</span>`]), [1, 2, 3]);
+  const recent = a => [...a].sort((x, y) => y.date.localeCompare(x.date) || y.id - x.id).slice(0, 50);
+  table("#expenses", ["Date", "Description", "Category", "Payer", "Split", "Total", ""], recent(S.expenses).map(e =>
+    [esc(e.date), cell(e.description), cell(e.category), esc(e.payer), esc(e.split), money(e.total), `<button class="x" data-del-e="${e.id}" title="Delete">×</button>`]), [5]);
+  table("#payments", ["Date", "From", "To", "Via", "Amount", ""], recent(S.payments).map(p =>
+    [esc(p.date), esc(p.from), esc(p.to), esc(p.method), money(p.amount), `<button class="x" data-del-p="${p.id}" title="Delete">×</button>`]), [4]);
+  fillSelects(); renderShares(); fillOptions();
+}
+
+$("#eSplit").onchange = renderShares;
+$("#eDesc").onchange = () => {  // choosing a known description suggests its category
+  const known = PRESETS[$("#eDesc").value] || S.expenses.find(e => e.description === $("#eDesc").value)?.category;
+  if (known && !$("#eCat").value) $("#eCat").value = known;
+};
+$("#cur").oninput = () => { try { localStorage.setItem(KEY + ".cur", $("#cur").value); } catch {} render(); };
+$("#month").onchange = render;
+$("#memberForm").onsubmit = e => { e.preventDefault(); act(() => {
+  const name = $("#mName").value.trim();
+  if (!name) throw new Error("Member name must not be blank");
+  if (S.members.some(m => m.name.toLowerCase() === name.toLowerCase())) throw new Error(`Member '${name}' already exists`);
+  S.members.push({name, contact: $("#mContact").value.trim() || null});
+  $("#mName").value = ""; $("#mContact").value = "";
+}, "Member added"); };
+$("#expenseForm").onsubmit = e => { e.preventDefault(); act(() => {
+  const desc = $("#eDesc").value.trim(); if (!desc) throw new Error("Description must not be blank");
+  if (!S.members.length) throw new Error("Add members first");
+  const total = parseAmount($("#eAmount").value), payer = S.members[idx($("#ePayer").value)].name, split = $("#eSplit").value;
+  const inputs = [...$("#eShares").querySelectorAll("[data-name]")];
+  let res;
+  if (split === "equal") res = splitEqual(total, inputs.filter(i => i.checked).map(i => idx(i.dataset.name)));
+  else {
+    const filled = inputs.filter(i => i.value !== "");
+    res = split === "unequal"
+      ? splitUnequal(total, filled.map(i => [idx(i.dataset.name), parseAmount(i.value, `Share for ${i.dataset.name}`, true)]))
+      : splitPercent(total, filled.map(i => [idx(i.dataset.name), parsePercent(i.value, `Percentage for ${i.dataset.name}`)]));
+  }
+  S.expenses.push({id: S.nextId++, date: $("#eDate").value || today, description: desc, payer, total, split,
+    category: $("#eCat").value.trim() || "general", shares: Object.fromEntries([...res].map(([m, v]) => [S.members[m].name, v]))});
+  for (const id of ["#eAmount", "#eDesc", "#eCat"]) $(id).value = "";
+}, "Expense added"); };
+$("#payForm").onsubmit = e => { e.preventDefault(); act(() => {
+  const from = S.members[idx($("#pFrom").value)].name, to = S.members[idx($("#pTo").value)].name;
+  if (from === to) throw new Error("Cannot record a payment from a member to themselves");
+  S.payments.push({id: S.nextId++, date: $("#pDate").value || today, from, to, amount: parseAmount($("#pAmount").value),
+    method: $("#pMethod").value, note: $("#pNote").value.trim()});
+  $("#pAmount").value = ""; $("#pNote").value = "";
+}, "Payment recorded"); };
+document.addEventListener("click", e => {
+  const de = e.target.dataset?.delE, dp = e.target.dataset?.delP, dm = e.target.dataset?.delM;
+  if (dm && confirm(`Remove member ${dm}?`)) act(() => {
+    if (S.expenses.some(x => x.payer === dm || dm in x.shares) || S.payments.some(x => x.from === dm || x.to === dm))
+      throw new Error(`${dm} appears in expenses or payments. Delete those in History first.`);
+    S.members = S.members.filter(m => m.name !== dm);
+  }, "Member removed");
+  if (de && confirm("Delete this expense?")) act(() => { S.expenses = S.expenses.filter(x => x.id !== +de); }, "Expense deleted");
+  if (dp && confirm("Delete this payment?")) act(() => { S.payments = S.payments.filter(x => x.id !== +dp); }, "Payment deleted");
+});
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+document.querySelectorAll("[data-exp]").forEach(b => b.onclick = () => { try {
+  const k = b.dataset.exp, m = k === "balances" ? "" : $("#month").value;
+  download(`splitmate_${k}${m ? "_" + m : ""}.csv`, "\ufeff" + buildCsv(S, k, m), "text/csv;charset=utf-8");
+} catch (e) { toast(e.message, false); } });
+$("#backup").onclick = () => download(`splitmate_backup_${today}.json`, JSON.stringify(S, null, 2), "application/json");
+$("#restoreBtn").onclick = () => $("#restore").click();
+$("#restore").onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.members) || !Array.isArray(d.expenses) || !Array.isArray(d.payments)) throw new Error("bad");
+    if (!confirm("Replace all current data with this backup?")) return;
+    computeBalances(d); S = {nextId: 1, ...d}; save(); render(); toast("Backup restored", true);
+  } catch { toast("That file is not a valid SplitMate backup", false); }
+};
+
+try { $("#cur").value = localStorage.getItem(KEY + ".cur") || "₹"; } catch {}
+$("#eDate").value = today; $("#pDate").value = today; $("#month").value = today.slice(0, 7);
+render();
+</script>
+</body>
+</html>
